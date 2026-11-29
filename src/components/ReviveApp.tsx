@@ -93,26 +93,39 @@ const StepJump = createContext<(step: number) => void>(() => {})
 const FIRST_QUESTION = 3
 const LAST_QUESTION = 11
 
-function Progress({ step }: { step: number }) {
+/**
+ * Each question is its own screen, so the dots remount on every step. Remember
+ * the last step shown so the new dots start there and glide to the new step.
+ */
+const lastProgressStep = { current: 0 }
+
+function Progress({ step: target }: { step: number }) {
   const jump = useContext(StepJump)
+  const [step, setStep] = useState(() => lastProgressStep.current || target)
+  useEffect(() => {
+    lastProgressStep.current = target
+    // Let the previous state paint first, then change it so the CSS transition runs.
+    const timer = window.setTimeout(() => setStep(target), 60)
+    return () => window.clearTimeout(timer)
+  }, [target])
   const total = LAST_QUESTION - FIRST_QUESTION + 1
-  const current = step - FIRST_QUESTION + 1
+  const current = target - FIRST_QUESTION + 1
   return (
     <div className="progress-wrap">
       <div className="progress-label"><span>Your story</span><span>{current} of {total}</span></div>
       <div className="step-dots">
         {Array.from({ length: total }, (_, i) => {
-          const target = FIRST_QUESTION + i
-          const done = target < step
+          const dotStep = FIRST_QUESTION + i
+          const done = dotStep < step
           return (
             <button
-              key={target}
+              key={dotStep}
               type="button"
-              className={done ? 'done' : target === step ? 'current' : ''}
+              className={done ? 'done' : dotStep === step ? 'current' : ''}
               disabled={!done}
-              onClick={() => jump(target)}
+              onClick={() => jump(dotStep)}
               aria-label={done ? `Go back to question ${i + 1}` : `Question ${i + 1}`}
-              aria-current={target === step ? 'step' : undefined}
+              aria-current={dotStep === step ? 'step' : undefined}
             />
           )
         })}

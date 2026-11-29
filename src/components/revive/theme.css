@@ -218,3 +218,19 @@ blockquote { border-left-color:var(--blue); }
 .reassurance footer .footer-row { width:100%; }
 .wa-chip.chip-2 { right:6%; top:32%; }
 .wa-chip.chip-3 { right:9%; bottom:20%; top:auto; }
+
+/* Smooth, unhurried progress: the current dot stretches and slides, fills fade in. */
+.step-dots button {
+  position:relative;
+  overflow:hidden;
+  transition:flex-grow .7s cubic-bezier(.65,0,.35,1), background-color .55s ease, box-shadow .55s ease, transform .2s ease;
+}
+.step-dots button.current { box-shadow:0 0 0 3px #f5dd6940; }
+.step-dots button.current::after {
+  content:''; position:absolute; inset:0; border-radius:inherit;
+  background:linear-gradient(90deg, transparent, #ffffff99, transparent);
+  transform:translateX(-100%); animation:dotShine 2.6s .8s ease-in-out infinite;
+}
+@keyframes dotShine { 0% { transform:translateX(-100%); } 55%,100% { transform:translateX(100%); } }
+.progress-label span:last-child { font-variant-numeric:tabular-nums; }
+@media (prefers-reduced-motion: reduce) { .step-dots button { transition:none; } .step-dots button.current::after { animation:none; } }
