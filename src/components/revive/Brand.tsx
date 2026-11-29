@@ -48,7 +48,7 @@ export function WelcomeArt() {
           </g>
           {/* twinkles */}
           <g fill="#fff3b8" className="wa-twinkle">
-            <path d="M62 64 l3 -9 l3 9 l9 3 l-9 3 l-3 9 l-3 -9 l-9 -3 z" />
+            <path d="M232 108 l3 -9 l3 9 l9 3 l-9 3 l-3 9 l-3 -9 l-9 -3 z" />
             <path d="M300 48 l2 -6 l2 6 l6 2 l-6 2 l-2 6 l-2 -6 l-6 -2 z" />
             <circle cx="268" cy="104" r="2.5" />
             <circle cx="96" cy="118" r="2" />
@@ -58,7 +58,7 @@ export function WelcomeArt() {
       <span className="wa-chip chip-1"><Icon name="palette" size={19} /></span>
       <span className="wa-chip chip-2"><Icon name="music" size={19} /></span>
       <span className="wa-chip chip-3"><Icon name="camera" size={19} /></span>
-      <span className="wa-word">RE</span>
+      <span className="wa-logo" aria-label="Revive"><span className="logo-mark"><b>R</b></span><span>REVIVE</span></span>
     </div>
   )
 }

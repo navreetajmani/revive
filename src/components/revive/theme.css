@@ -150,3 +150,17 @@ blockquote { border-left-color:var(--blue); }
 .onboarding-screen .encouragement svg { color:#173586; }
 .onboarding-screen .selected-pet-card span, .onboarding-screen .selected-pet-card small { color:#33467d; }
 .onboarding-screen .conversation-card > span { background:#173586; color:var(--sun); }
+
+/* --------------------------------------------------- logo placement */
+/* Question screens: logo top-left, back button top-right, a divider like the app header. */
+.topbar { min-height:68px; padding:14px 22px 10px; border-bottom:1px solid var(--line); margin-bottom:6px; }
+.topbar .icon-button { width:38px; height:38px; }
+.pause-top { border-bottom:1px solid var(--line); }
+
+/* Welcome page: no separate header — the wordmark sits on the illustration. */
+.welcome main { padding-top:40px; }
+.welcome-art { height:320px; }
+.wa-logo { position:absolute; left:18px; top:18px; display:flex; align-items:center; gap:10px; font-family:'Barlow Condensed', 'Arial Narrow', sans-serif; font-style:italic; font-weight:900; font-size:40px; line-height:1; letter-spacing:.5px; color:#f4f6fb; text-shadow:0 2px 12px #0d1f5c66; }
+.wa-logo .logo-mark { width:44px; height:42px; border-radius:11px; background:var(--sun); box-shadow:3px 3px 0 #0d1f5c; display:grid; place-items:center; transform:skewX(-10deg); }
+.wa-logo .logo-mark b { transform:skewX(10deg); font-size:32px; color:var(--blue); text-shadow:none; }
+.wa-chip.chip-2 { top:24%; }

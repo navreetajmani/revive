@@ -95,9 +95,8 @@ function OnboardingShell({ step, title, eyebrow, children, onBack, footer, compa
   return (
     <div className="screen onboarding-screen">
       <header className="topbar">
-        <button className="icon-button" onClick={onBack} aria-label="Go back"><Icon name="back" /></button>
         <Logo small />
-        <span className="topbar-spacer" />
+        <button className="icon-button" onClick={onBack} aria-label="Go back"><Icon name="back" /></button>
       </header>
       <Progress step={step} />
       <main className={`screen-content ${compact ? 'compact' : ''}`}>
@@ -118,7 +117,6 @@ function MultiOptions({ options, value, onChange }: { options: string[]; value: 
 function Welcome({ onNext, onLogin }: { onNext: () => void; onLogin: () => void }) {
   return (
     <div className="screen welcome">
-      <header><Logo /></header>
       <main>
         <WelcomeArt />
         <p className="eyebrow">Welcome to Revive</p>
@@ -136,7 +134,7 @@ function Welcome({ onNext, onLogin }: { onNext: () => void; onLogin: () => void 
 function Reassurance({ onNext, onBack }: { onNext: () => void; onBack: () => void }) {
   return (
     <div className="screen reassurance">
-      <header className="topbar"><button className="icon-button" onClick={onBack} aria-label="Go back"><Icon name="back" /></button><Logo small /><span className="topbar-spacer" /></header>
+      <header className="topbar"><Logo small /><button className="icon-button" onClick={onBack} aria-label="Go back"><Icon name="back" /></button></header>
       <main>
         <ReassureArt />
         <p className="eyebrow">A gentle reminder</p>
@@ -378,7 +376,7 @@ function AuthScreen({ data, setData, finish, back, initialLogin = false }: StepP
         <span><small>REVIVE · now</small><strong>Your reset code</strong><em>Use {notice} to reset your Revive password.</em></span>
       </button>
     )}
-    <header className="topbar"><button className="icon-button" onClick={backAction} aria-label="Go back"><Icon name="back" /></button><Logo small /><span className="topbar-spacer" /></header>
+    <header className="topbar"><Logo small /><button className="icon-button" onClick={backAction} aria-label="Go back"><Icon name="back" /></button></header>
     <main><div className="auth-heading"><span><Icon name={c.icon} size={24} /></span><p className="eyebrow">{c.eyebrow}</p><h1>{c.title}</h1><p>{c.lead}</p></div>
       <form onSubmit={submit}>
         {mode === 'signup' && <label>Full name<input required value={data.name} onChange={e => setData({ ...data, name: e.target.value })} placeholder="What should we call you?" autoComplete="name" /></label>}
