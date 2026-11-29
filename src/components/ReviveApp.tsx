@@ -601,19 +601,22 @@ function CompanionTab({ data, plans }: { data: Data; plans: Record<string, Weekl
 /* ------------------------------------------------------------------ feed */
 
 type FeedState = { items: FeedItem[]; page: number; loading: boolean; error?: string }
-type FeedCell = { kind: 'photo'; item: FeedItem } | { kind: 'idea'; project: Project }
+type FeedCell = { kind: 'photo'; item: FeedItem } | { kind: 'idea'; project: Project } | { kind: 'member'; post: CommunityPostView }
 
 function ScopeTabs<T extends string>({ value, options, onChange }: { value: T; options: [T, string][]; onChange: (v: T) => void }) {
   return <div className="scope-tabs" role="tablist">{options.map(([id, label]) => <button key={id} role="tab" aria-selected={value === id} className={value === id ? 'active' : ''} onClick={() => onChange(id)}>{label}</button>)}</div>
 }
 
-function FeedTab({ data, setData, openHobby, openProject, addHobby }: { data: Data; setData: SetData; openHobby: (hobby: string) => void; openProject: (hobby: string, projectId: string) => void; addHobby: (hobby: string) => void }) {
+function FeedTab({ data, setData, openHobby, openProject, addHobby, communityPosts, onPostCreated }: { data: Data; setData: SetData; openHobby: (hobby: string) => void; openProject: (hobby: string, projectId: string) => void; addHobby: (hobby: string) => void; communityPosts: CommunityPostView[]; onPostCreated: (post: CommunityPostView) => void }) {
   const others = HOBBY_CATEGORIES.filter(h => !data.hobbies.includes(h))
   const [scope, setScope] = useState<'mine' | 'explore' | 'saved'>(data.hobbies.length ? 'mine' : 'explore')
   const chips = scope === 'mine' ? data.hobbies : scope === 'explore' ? others : []
   const [hobby, setHobby] = useState(chips[0] ?? HOBBY_CATEGORIES[0])
   const [feeds, setFeeds] = useState<Record<string, FeedState>>({})
   const [open, setOpen] = useState<FeedItem | null>(null)
+  const [openPost, setOpenPost] = useState<CommunityPostView | null>(null)
+  const [composing, setComposing] = useState(false)
+  const [postedNote, setPostedNote] = useState(false)
   const saved = data.social.savedFeed
   const active = chips.includes(hobby) ? hobby : chips[0]
 
@@ -638,23 +641,39 @@ function FeedTab({ data, setData, openHobby, openProject, addHobby }: { data: Da
 
   const items = scope === 'saved' ? saved : loaded?.items ?? []
   const ideas = scope === 'saved' || !active ? [] : guideFor(active).projects
+  // Revive members' posts for this hobby, newest first, mixed in with the photos.
+  const members = scope === 'saved' || !active ? [] : communityFeed(communityPosts).filter(p => p.hobby === active)
   const cells: FeedCell[] = []
+  if (members[0]) cells.push({ kind: 'member', post: members[0] })
   items.forEach((item, i) => {
     cells.push({ kind: 'photo', item })
     const idea = ideas[Math.floor(i / 4)]
     if (i % 4 === 3 && idea) cells.push({ kind: 'idea', project: idea })
+    const member = members[1 + Math.floor(i / 3)]
+    if (i % 3 === 1 && member) cells.push({ kind: 'member', post: member })
   })
-  if (!items.length && loaded && !loaded.loading) ideas.forEach(project => cells.push({ kind: 'idea', project }))
+  if (!items.length && loaded && !loaded.loading) {
+    members.slice(1).forEach(post => cells.push({ kind: 'member', post }))
+    ideas.forEach(project => cells.push({ kind: 'idea', project }))
+  }
 
-  return <div className="tab-screen inspiration-tab"><AppHeader title="Explore" subtitle="Real work from real people, plus project ideas to try." action={<span className="collection-count"><Icon name="bookmark" size={13} /> {saved.length}</span>} />
+  return <div className="tab-screen inspiration-tab"><AppHeader title="Explore" subtitle="Real work from real people, plus project ideas to try." action={<button className="feed-post-button" onClick={() => { setComposing(true); setPostedNote(false) }} aria-label="Post to Explore"><Icon name="plus" size={16} /> Post</button>} />
     <ScopeTabs value={scope} onChange={s => { setScope(s); const list = s === 'mine' ? data.hobbies : s === 'explore' ? others : []; if (list.length && !list.includes(hobby)) setHobby(list[0]) }} options={[['mine', 'My hobbies'], ['explore', 'Other hobbies'], ['saved', `Saved (${saved.length})`]]} />
     {scope === 'mine' && !data.hobbies.length && <div className="empty-state"><Icon name="sprout" /><p>Add a hobby to see inspiration for it here.</p></div>}
     {chips.length > 0 && <div className="interest-chips">{chips.map(h => <button className={active === h ? 'selected' : ''} onClick={() => setHobby(h)} key={h}><Icon name={hobbyIcon(h)} size={14} /> {h}</button>)}</div>}
+    {postedNote && <div className="published-note"><Icon name="check" size={16} />Posted! It&apos;s in Explore and the Community.</div>}
+    {scope !== 'saved' && active && <button className="composer-prompt feed-composer" onClick={() => { setComposing(true); setPostedNote(false) }}><span className="feed-avatar">{(data.name || 'Y')[0].toUpperCase()}</span><span>Share your {active.toLowerCase()} with everyone…</span><Icon name="camera" size={18} /></button>}
     {scope === 'explore' && active && <div className="explore-banner"><Icon name="compass" size={18} /><p>Curious about <strong>{active}</strong>? Browse what people make, then try an Easy project.</p><button onClick={() => addHobby(active)}>Add</button></div>}
     {loaded?.loading && !items.length && <div className="feed-grid">{Array.from({ length: 6 }, (_, i) => <div key={i} className={`feed-skeleton ${i % 3 === 0 ? 'tall' : ''}`} />)}</div>}
     {loaded?.error && <p className="feed-error"><Icon name="spark" size={14} /> {loaded.error} Here are some project ideas instead.</p>}
     {scope === 'saved' && !saved.length && <div className="empty-state"><Icon name="bookmark" /><p>Nothing saved yet. Tap the bookmark on anything you love.</p></div>}
-    <div className="feed-grid">{cells.map((cell, i) => cell.kind === 'photo'
+    <div className="feed-grid">{cells.map((cell, i) => cell.kind === 'member'
+      ? <article key={`member-${cell.post.id}`} className="member-card" onClick={() => setOpenPost(cell.post)}>
+          <img src={cell.post.image || hobbyImage(cell.post.hobby)} alt={`${cell.post.user}'s ${cell.post.hobby} post`} loading="lazy" />
+          <span className="member-badge"><Icon name="people" size={11} /> Revive member</span>
+          <div><span className="member-who"><i className="feed-avatar">{cell.post.initial}</i><strong>{cell.post.user}</strong><small>{timeAgo(cell.post.createdAt)}</small></span><p>{cell.post.caption}</p><em><Icon name="heart" size={12} /> {cell.post.likes}</em></div>
+        </article>
+      : cell.kind === 'photo'
       ? <article key={cell.item.id} className={`inspiration-card ${i % 5 === 0 ? 'tall' : ''}`} onClick={() => setOpen(cell.item)}>
           <img src={cell.item.image} alt={cell.item.title} loading="lazy" />
           <button className={`save-pin ${isSaved(cell.item) ? 'saved' : ''}`} onClick={e => { e.stopPropagation(); toggleSave(cell.item) }} aria-label={isSaved(cell.item) ? 'Remove from saved' : 'Save'}><Icon name={isSaved(cell.item) ? 'check' : 'bookmark'} size={14} /></button>
@@ -668,6 +687,8 @@ function FeedTab({ data, setData, openHobby, openProject, addHobby }: { data: Da
           <button onClick={() => tryIdea(active, cell.project)}>{mine(active) ? 'Open project' : 'Add & try'} <Icon name="arrow" size={13} /></button>
         </article>)}</div>
     {scope !== 'saved' && loaded && !loaded.error && items.length > 0 && <button className="load-more" disabled={loaded.loading} onClick={() => active && load(active, loaded.page + 1)}>{loaded.loading ? 'Loading…' : 'Show more'}</button>}
+    {composing && <PostComposer data={data} hobby={active || data.hobbies[0] || 'Painting & Drawing'} where="Explore" onClose={() => setComposing(false)} onPosted={post => { onPostCreated(post); setComposing(false); setPostedNote(true); if (scope === 'saved') setScope('mine') }} />}
+    {openPost && <div className="modal-backdrop" onClick={() => setOpenPost(null)}><div className="sheet member-sheet" onClick={e => e.stopPropagation()}><div className="sheet-handle" /><button className="sheet-close" onClick={() => setOpenPost(null)} aria-label="Close"><Icon name="close" /></button><SocialPost post={openPost} data={data} /></div></div>}
     <p className="feed-credit">Photos via <a href="https://openverse.org" target="_blank" rel="noopener noreferrer">Openverse</a> — openly licensed work shared by real people. Tap any photo for its creator and license.</p>
     {open && <div className="modal-backdrop" onClick={() => setOpen(null)}><div className="inspiration-sheet" onClick={e => e.stopPropagation()}><button className="sheet-close" onClick={() => setOpen(null)} aria-label="Close"><Icon name="close" /></button><img src={open.image} alt={open.title} /><div><p className="eyebrow">{open.hobby} inspiration</p><h2>{open.title}</h2><p className="credit-line">{open.creator ? <>By {open.creatorUrl ? <a href={open.creatorUrl} target="_blank" rel="noopener noreferrer">{open.creator}</a> : open.creator}</> : 'Shared'}{open.provider ? ` on ${open.provider}` : ''}{open.license ? ` · ${open.license}` : ''}</p><div className="post-actions"><button onClick={() => toggleSave(open)}><Icon name={isSaved(open) ? 'check' : 'bookmark'} size={17} />{isSaved(open) ? 'Saved' : 'Save'}</button>{open.sourceUrl && <a href={open.sourceUrl} target="_blank" rel="noopener noreferrer"><Icon name="external" size={17} />View original</a>}</div>{mine(open.hobby) ? <Button onClick={() => { setOpen(null); openHobby(open.hobby) }}>Find a project like this</Button> : <Button onClick={() => { setOpen(null); addHobby(open.hobby); openHobby(open.hobby) }}>Add {open.hobby} to my hobbies</Button>}</div></div></div>}
   </div>
@@ -716,52 +737,200 @@ const SAMPLE_POSTS = (): CommunityPostView[] => {
     { id: 'sample-ama', user: 'Ama', initial: 'A', hobby: 'Dance', caption: 'Learned 16 counts in my living room. My cat was not impressed. I was.', image: '/images/dance.jpg', likes: 45, createdAt: hoursAgo(44), tags: ['hiphop'] },
     { id: 'sample-leo', user: 'Leo', initial: 'L', hobby: 'Crafts', caption: 'Pressed flowers from my walk turned into birthday cards. Slow, calm Sunday.', image: '/images/botanical.jpg', likes: 29, createdAt: hoursAgo(60), tags: ['handmade'] },
     { id: 'sample-jonah', user: 'Jonah', initial: 'J', hobby: 'Photography', caption: 'Golden hour from the bus stop. Took twenty shots; kept this one.', image: '/images/photography.jpg', likes: 58, createdAt: hoursAgo(75), tags: ['goldenhour'] },
+    { id: 'sample-rosa', user: 'Rosa', initial: 'R', hobby: 'Painting & Drawing', caption: 'Ten cups in ten minutes. None of them are round. All of them are mine.', image: '/images/watercolor.jpg', likes: 22, createdAt: hoursAgo(98), tags: ['sketchbook'] },
   ]
+}
+
+/** Saved posts plus sample posts, newest first, with old hobby names updated. */
+const communityFeed = (persisted: CommunityPostView[]) =>
+  [...persisted.map(post => ({ ...post, hobby: canonicalHobby(post.hobby) })), ...SAMPLE_POSTS()]
+
+/** One community post with its own like, comment and save state. */
+function SocialPost({ post, data, onProfile }: { post: CommunityPostView; data: Data; onProfile?: () => void }) {
+  const [liked, setLiked] = useState(false)
+  const [saved, setSaved] = useState(false)
+  const [commenting, setCommenting] = useState(false)
+  const [comment, setComment] = useState('')
+  const [comments, setComments] = useState<string[]>([])
+  const image = post.image || hobbyImage(post.hobby)
+  return <article className="social-post">
+    <header><button onClick={onProfile}><span className="feed-avatar">{post.initial}</span><div><strong>{post.user}</strong><small>{post.hobby} · {timeAgo(post.createdAt)}</small></div></button></header>
+    <img className="post-image" src={image} alt={`${post.user}'s ${post.hobby} project`} loading="lazy" />
+    <div className="social-actions">
+      <button className={liked ? 'active' : ''} onClick={() => setLiked(!liked)} aria-label="Like"><Icon name="heart" size={18} />{post.likes + (liked ? 1 : 0)}</button>
+      <button onClick={() => setCommenting(!commenting)} aria-label="Comment"><Icon name="message" size={18} />{comments.length}</button>
+      <button className={saved ? 'active' : ''} onClick={() => setSaved(!saved)} aria-label="Save"><Icon name="bookmark" size={18} /></button>
+    </div>
+    <p><strong>{post.user}</strong> {post.caption}</p>
+    <div className="post-tags">{(post.tags?.length ? post.tags : [post.hobby.toLowerCase().replace(/[^a-z]+/g, '')]).map(t => `#${t}`).join(' ')}</div>
+    {comments.map((c, j) => <p className="comment" key={j}><strong>{data.name || 'You'}</strong> {c}</p>)}
+    {commenting && <form className="comment-box" onSubmit={e => { e.preventDefault(); if (comment.trim()) { setComments([...comments, comment]); setComment('') } }}><input value={comment} onChange={e => setComment(e.target.value)} placeholder="Add a kind comment..." /><button>Post</button></form>}
+  </article>
+}
+
+/** Sheet for writing a post with an optional photo. Used by Explore, Community and circles. */
+function PostComposer({ data, hobby: initialHobby, tags: initialTags = '#startagain', where = 'Community', onClose, onPosted }: { data: Data; hobby: string; tags?: string; where?: string; onClose: () => void; onPosted: (post: CommunityPostView) => void }) {
+  const [hobby, setHobby] = useState(initialHobby)
+  const [tags, setTags] = useState(initialTags)
+  const [caption, setCaption] = useState('')
+  const [photo, setPhoto] = useState<ProjectPhoto | null>(null)
+  const [error, setError] = useState('')
+  const [posting, setPosting] = useState(false)
+  const allHobbies = [...new Set([...data.hobbies, ...HOBBY_CATEGORIES])]
+  const myPhotos = Object.values(data.projectRecords).flatMap(record => record.photos.map(p => ({ ...p, hobby: record.hobby })))
+  const publish = async () => {
+    setPosting(true)
+    setError('')
+    const result = await createCommunityPostAction({ caption, hobby, tags: tags.split(/\s+/).filter(Boolean), image: photo?.url, mediaId: photo?.mediaId })
+    setPosting(false)
+    if (!result.ok || !result.post) return setError(result.message || 'Unable to publish right now.')
+    onPosted(result.post)
+  }
+  return <div className="modal-backdrop" onClick={onClose}><div className="sheet create-post" onClick={e => e.stopPropagation()}><div className="sheet-handle" /><button className="sheet-close" onClick={onClose} aria-label="Close"><Icon name="close" /></button>
+    <p className="eyebrow">SHARE YOUR MOMENT</p><h2>Post to {where}</h2>
+    <p className="composer-note">Your post shows up in Explore and the {hobby} Circle.</p>
+    {photo ? <div className="post-photo-preview"><img src={photo.url} alt="Your photo" /><button onClick={() => setPhoto(null)} aria-label="Remove photo"><Icon name="close" size={14} /></button></div> : <PhotoPicker label="Add a photo" alt={`${hobby} post by ${data.name || 'a Revive member'}`} onUploaded={setPhoto} />}
+    {!photo && myPhotos.length > 0 && <><p className="sheet-label">Or pick from your finished work</p><div className="photo-choices">{myPhotos.slice(-8).reverse().map(p => <button key={p.url + p.date} onClick={() => { setPhoto(p); setHobby(p.hobby) }}><img src={p.url} alt="" /></button>)}</div></>}
+    <label className="field-label">Caption<textarea value={caption} onChange={e => setCaption(e.target.value)} placeholder="What would you like to share?" /></label>
+    <label className="field-label">Hobby<select value={hobby} onChange={e => setHobby(e.target.value)}>{allHobbies.map(h => <option key={h}>{h}</option>)}</select></label>
+    <label className="field-label">Tags<input value={tags} onChange={e => setTags(e.target.value)} placeholder="#workinprogress #startagain" /></label>
+    {error && <p className="auth-error" role="alert">{error}</p>}
+    <Button disabled={!caption.trim() || posting} onClick={publish}>{posting ? 'Publishing…' : 'Publish post'}</Button>
+  </div></div>
+}
+
+const MEMBER_NAMES = ['Aanya', 'Kabir', 'Mei', 'Sofia', 'Jonah', 'Ama', 'Leo', 'Rosa', 'Theo', 'Priya', 'Noor', 'Sam', 'Iris', 'Dev', 'Lena', 'Omar']
+const AVATAR_TINTS = ['#2148b6', '#f5dd69', '#9fb4ee', '#173586', '#e1e8fb']
+
+function circleDetails(hobby: string) {
+  const members = seeded(hobby, 120, 900)
+  const start = seeded(hobby + 'm', 0, MEMBER_NAMES.length)
+  return {
+    members,
+    postsThisWeek: seeded(hobby + 'new', 3, 20),
+    online: seeded(hobby + 'on', 4, 26),
+    founded: ['March', 'June', 'August', 'October'][seeded(hobby, 0, 4)],
+    faces: Array.from({ length: 5 }, (_, i) => MEMBER_NAMES[(start + i * 3) % MEMBER_NAMES.length]),
+    about: `A friendly corner for people finding their way back to ${hobby.toLowerCase()}. Share small wins, ask beginner questions, and cheer each other on — no experience or fancy gear needed.`,
+  }
+}
+
+/** The inside of one circle: who's there, what's happening, and an invitation to join. */
+function CircleView({ hobby, data, posts, joined, onJoin, onLeave, onBack, onPost, onRsvp, openProject, addHobby }: { hobby: string; data: Data; posts: CommunityPostView[]; joined: boolean; onJoin: () => void; onLeave: () => void; onBack: () => void; onPost: () => void; onRsvp: () => void; openProject: (hobby: string, projectId: string) => void; addHobby: (hobby: string) => void }) {
+  const info = circleDetails(hobby)
+  const [confirmLeave, setConfirmLeave] = useState(false)
+  const [justJoined, setJustJoined] = useState(false)
+  const circlePosts = posts.filter(p => p.hobby === hobby)
+  const visiblePosts = joined ? circlePosts : circlePosts.slice(0, 1)
+  const easy = guideFor(hobby).projects.filter(p => p.level === 1)
+  const weekNumber = Math.floor((Date.now() - new Date(new Date().getFullYear(), 0, 1).getTime()) / (7 * 86400_000))
+  const project = easy[weekNumber % Math.max(1, easy.length)] ?? guideFor(hobby).projects[0]
+  const step = project.steps[Math.min(1, project.steps.length - 1)]
+  const [eventTitle, eventPlace] = EVENTS[hobby] ?? [`${hobby} meet-up`, 'Online · Video call']
+  const eventDate = new Date()
+  eventDate.setDate(eventDate.getDate() + 3 + seeded(hobby, 0, 6))
+  eventDate.setHours(seeded(hobby, 0, 2) ? 18 : 10, 30, 0, 0)
+  const going = data.social.events.includes(`event-${hobby}`)
+  const join = () => { onJoin(); setJustJoined(true) }
+
+  return <div className="tab-screen circle-view">
+    <button className="back-link" onClick={onBack}><Icon name="back" />Circles</button>
+    <section className="circle-hero">
+      <Image src={hobbyImage(hobby)} alt="" width={420} height={200} />
+      <div className="circle-hero-body">
+        <span className="circle-hero-icon"><Icon name={hobbyIcon(hobby)} size={22} /></span>
+        <p className="eyebrow">REVIVE CIRCLE</p>
+        <h1>{hobby} Circle</h1>
+        <p>Started in {info.founded} · Public · Beginner-friendly</p>
+      </div>
+    </section>
+
+    <div className="circle-stats">
+      <div><strong>{(info.members + (joined ? 1 : 0)).toLocaleString()}</strong><span>members</span></div>
+      <div><strong>{info.postsThisWeek + circlePosts.filter(p => !p.id.startsWith('sample')).length}</strong><span>posts this week</span></div>
+      <div><strong><i className="online-dot" />{info.online}</strong><span>online now</span></div>
+    </div>
+
+    <div className="circle-faces">
+      <div className="face-stack">{info.faces.map((name, i) => <span key={name} style={{ background: AVATAR_TINTS[i % AVATAR_TINTS.length], color: i % 5 === 1 || i % 5 === 4 ? '#173586' : 'white' }}>{name[0]}</span>)}{joined && <span className="me">{(data.name || 'Y')[0].toUpperCase()}</span>}</div>
+      <p><strong>{info.faces.slice(0, 2).join(', ')}</strong> and {(info.members - 2).toLocaleString()} others{joined ? ', including you' : ''}</p>
+    </div>
+
+    {joined ? (
+      <section className={`circle-member-card ${justJoined ? 'welcome' : ''}`}>
+        <div><Icon name="check" size={16} /><p><strong>{justJoined ? `Welcome to the ${hobby} Circle!` : "You're a member"}</strong><small>{justJoined ? 'Say hi with a first post — people here love a small win.' : 'Your posts in this hobby appear here.'}</small></p></div>
+        <div className="circle-member-actions">
+          <button className="primary-pill" onClick={onPost}><Icon name="camera" size={15} /> Post in this circle</button>
+          {confirmLeave ? <button className="ghost-pill" onClick={() => { onLeave(); setConfirmLeave(false); setJustJoined(false) }}>Tap again to leave</button> : <button className="ghost-pill" onClick={() => setConfirmLeave(true)}>Leave</button>}
+        </div>
+      </section>
+    ) : (
+      <section className="circle-join-card">
+        <p className="eyebrow">YOU&apos;RE INVITED</p>
+        <h2>Would you like to join?</h2>
+        <ul>
+          <li><Icon name="flag" size={15} /> A small weekly challenge to try</li>
+          <li><Icon name="heart" size={15} /> Kind feedback on what you share</li>
+          <li><Icon name="calendar" size={15} /> Beginner-welcome meet-ups</li>
+        </ul>
+        <button className="join-button" onClick={join}>Join the {hobby} Circle</button>
+        <small>Free · Leave any time</small>
+      </section>
+    )}
+
+    <div className="section-heading"><div><span>ABOUT</span><h2>What this circle is for</h2></div></div>
+    <p className="circle-about">{info.about}</p>
+    <div className="circle-rules">
+      <span><b>1</b>Be kind — everyone here is starting again.</span>
+      <span><b>2</b>Progress over perfection. Share the wobbly ones too.</span>
+      <span><b>3</b>Show your process, not just the finished piece.</span>
+    </div>
+
+    <div className="section-heading"><div><span>THIS WEEK</span><h2>Circle challenge</h2></div></div>
+    <article className="challenge-card circle-challenge">
+      <div className="challenge-top"><span><Icon name="flag" size={16} /> {hobby.toUpperCase()}</span><DifficultyBadge level={project.level} /></div>
+      <h3>{step.title}</h3>
+      <p>{step.minutes} minutes · from “{project.title}”</p>
+      <div className="challenge-actions"><button onClick={() => { if (!data.hobbies.includes(hobby)) addHobby(hobby); openProject(hobby, project.id) }}><Icon name="play" size={13} /> Try it</button></div>
+    </article>
+
+    <div className="section-heading"><div><span>NEXT MEET-UP</span><h2>See people in person</h2></div></div>
+    <section className="community-event"><span><strong>{eventDate.getDate()}</strong>{eventDate.toLocaleDateString(undefined, { month: 'short' }).toUpperCase()}</span><div><small>{eventPlace}</small><h3>{eventTitle}</h3><p>{eventDate.toLocaleDateString(undefined, { weekday: 'short' })} {formatClock(`${String(eventDate.getHours()).padStart(2, '0')}:30`)} · {seeded(hobby, 8, 30) + (going ? 1 : 0)} going</p></div><button className={going ? 'going' : ''} onClick={onRsvp} aria-label={going ? 'Cancel RSVP' : 'RSVP'}>{going ? <Icon name="check" size={16} /> : <Icon name="plus" size={16} />}</button></section>
+
+    <div className="section-heading"><div><span>FROM THE CIRCLE</span><h2>Recent posts</h2></div></div>
+    {!circlePosts.length && <div className="empty-state"><Icon name="camera" /><p>No posts yet. {joined ? 'Be the first to share something!' : 'Join and be the first to share.'}</p></div>}
+    <div className="social-feed">{visiblePosts.map(p => <SocialPost key={p.id} post={p} data={data} />)}</div>
+    {!joined && circlePosts.length > 1 && <div className="circle-locked"><Icon name="lock" size={16} /><p>Join to see all {circlePosts.length} posts from this circle.</p><button onClick={join}>Join</button></div>}
+  </div>
 }
 
 function CommunityTab({ data, setData, persistedPosts, onPostCreated, openProject, addHobby }: { data: Data; setData: SetData; persistedPosts: CommunityPostView[]; onPostCreated: (post: CommunityPostView) => void; openProject: (hobby: string, projectId: string) => void; addHobby: (hobby: string) => void }) {
   const [section, setSection] = useState<'posts' | 'circles' | 'challenges' | 'events'>('posts')
   const [scope, setScope] = useState<'mine' | 'all'>(data.hobbies.length ? 'mine' : 'all')
   const [hobbyFilter, setHobbyFilter] = useState('All')
-  const [likes, setLikes] = useState<string[]>([])
-  const [saved, setSaved] = useState<string[]>([])
   const [following, setFollowing] = useState(false)
-  const [commenting, setCommenting] = useState<string | null>(null)
-  const [comment, setComment] = useState('')
-  const [comments, setComments] = useState<Record<string, string[]>>({})
   const [composer, setComposer] = useState<{ hobby: string; tags: string } | null>(null)
-  const [caption, setCaption] = useState('')
-  const [photo, setPhoto] = useState<ProjectPhoto | null>(null)
-  const [postError, setPostError] = useState('')
-  const [posting, setPosting] = useState(false)
   const [posted, setPosted] = useState(false)
   const [profile, setProfile] = useState(false)
+  const [circle, setCircle] = useState<string | null>(null)
   const [query, setQuery] = useState('')
   const social = data.social
-  const toggleIn = (list: string[], set: (v: string[]) => void, id: string) => set(list.includes(id) ? list.filter(x => x !== id) : [...list, id])
-  const toggleSocial = (key: 'circles' | 'challenges' | 'events', id: string) => setData(d => ({ ...d, social: { ...d.social, [key]: d.social[key].includes(id) ? d.social[key].filter(x => x !== id) : [...d.social[key], id] } }))
+  const toggleSocial = (key: 'circles' | 'challenges' | 'events', id: string, on?: boolean) => setData(d => {
+    const has = d.social[key].includes(id)
+    const want = on ?? !has
+    return { ...d, social: { ...d.social, [key]: want ? (has ? d.social[key] : [...d.social[key], id]) : d.social[key].filter(x => x !== id) } }
+  })
   const myHobbies = data.hobbies
   const allHobbies = [...new Set([...myHobbies, ...HOBBY_CATEGORIES])]
-  const myPhotos = Object.values(data.projectRecords).flatMap(record => record.photos.map(p => ({ ...p, hobby: record.hobby })))
 
-  const posts = [...persistedPosts.map(post => ({ ...post, hobby: canonicalHobby(post.hobby), image: post.image || hobbyImage(post.hobby) })), ...SAMPLE_POSTS()]
+  const posts = communityFeed(persistedPosts)
   const scoped = posts.filter(p => scope === 'all' || myHobbies.includes(p.hobby))
   const visible = scoped
     .filter(p => hobbyFilter === 'All' || p.hobby === hobbyFilter)
     .filter(p => (p.user + p.hobby + p.caption).toLowerCase().includes(query.toLowerCase()))
   const filterChips = ['All', ...(scope === 'mine' ? myHobbies : allHobbies)]
 
-  const startPost = (hobby = myHobbies[0] || 'Painting & Drawing', tags = '#startagain') => { setComposer({ hobby, tags }); setPosted(false); setPostError('') }
-  const publishPost = async () => {
-    if (!composer) return
-    setPosting(true)
-    setPostError('')
-    const result = await createCommunityPostAction({ caption, hobby: composer.hobby, tags: composer.tags.split(/\s+/).filter(Boolean), image: photo?.url, mediaId: photo?.mediaId })
-    setPosting(false)
-    if (!result.ok || !result.post) { setPostError(result.message || 'Unable to publish right now.'); return }
-    onPostCreated(result.post)
-    setPosted(true); setComposer(null); setCaption(''); setPhoto(null); setSection('posts'); setScope('all'); setHobbyFilter('All')
-  }
+  const startPost = (hobby = myHobbies[0] || 'Painting & Drawing', tags = '#startagain') => { setComposer({ hobby, tags }); setPosted(false) }
 
   const weekNumber = Math.floor((Date.now() - new Date(new Date().getFullYear(), 0, 1).getTime()) / (7 * 86400_000))
   const challengeHobbies = [...myHobbies.filter(h => HOBBY_CATEGORIES.includes(h)), ...HOBBY_CATEGORIES.filter(h => !myHobbies.includes(h))].slice(0, Math.max(4, myHobbies.length + 2))
@@ -779,6 +948,13 @@ function CommunityTab({ data, setData, persistedPosts, onPostCreated, openProjec
     return { id: `event-${h}`, hobby: h, title, place, date, going: seeded(h, 8, 30) }
   })
 
+  const composerSheet = composer && <PostComposer data={data} hobby={composer.hobby} tags={composer.tags} where={circle ? `the ${circle} Circle` : 'Community'} onClose={() => setComposer(null)} onPosted={post => { onPostCreated(post); setComposer(null); setPosted(true); if (!circle) { setSection('posts'); setScope('all'); setHobbyFilter('All') } }} />
+
+  if (circle) return <>
+    <CircleView hobby={circle} data={data} posts={posts} joined={social.circles.includes(circle)} onJoin={() => toggleSocial('circles', circle, true)} onLeave={() => toggleSocial('circles', circle, false)} onBack={() => setCircle(null)} onPost={() => startPost(circle, `#${circle.toLowerCase().replace(/[^a-z]+/g, '')}circle #startagain`)} onRsvp={() => toggleSocial('events', `event-${circle}`)} openProject={openProject} addHobby={addHobby} />
+    {composerSheet}
+  </>
+
   if (profile) return <div className="tab-screen community-profile"><button className="back-link" onClick={() => setProfile(false)}><Icon name="back" />Community</button><div className="public-profile"><span className="feed-avatar">A</span><h1>Aanya</h1><p>Watercolor learner, weekend gardener, and collector of small creative moments.</p><div><strong>24<small>posts</small></strong><strong>1.2k<small>followers</small></strong><strong>186<small>following</small></strong></div><button onClick={() => setFollowing(!following)}>{following ? 'Following' : 'Follow Aanya'}</button></div><div className="profile-gallery">{['/images/watercolor.jpg', '/images/botanical.jpg', '/images/garden.jpg'].map((x, i) => <Image src={x} key={i} alt="Shared project" width={120} height={120} />)}</div></div>
 
   return <div className="tab-screen community-tab"><AppHeader title="Community" subtitle="People coming back to what they love, together." action={<button className="round-add" onClick={() => startPost()} aria-label="Create a post"><Icon name="plus" /></button>} />
@@ -790,14 +966,15 @@ function CommunityTab({ data, setData, persistedPosts, onPostCreated, openProjec
       <button className="composer-prompt" onClick={() => startPost()}><span className="feed-avatar">{(data.name || 'Y')[0].toUpperCase()}</span><span>Share a small win or a photo of your work…</span><Icon name="camera" size={18} /></button>
       {posted && <div className="published-note"><Icon name="check" size={16} />Your post is now part of the community.</div>}
       {!visible.length && <div className="empty-state"><Icon name="people" /><p>No posts here yet. {scope === 'mine' ? 'Try “All hobbies”, or be the first to share!' : 'Be the first to share!'}</p></div>}
-      <div className="social-feed">{visible.map(p => <article className="social-post" key={p.id}><header><button onClick={() => p.id === 'sample-aanya' && setProfile(true)}><span className="feed-avatar">{p.initial}</span><div><strong>{p.user}</strong><small>{p.hobby} · {timeAgo(p.createdAt)}</small></div></button>{p.id === 'sample-aanya' && <button className="follow-link" onClick={() => setFollowing(!following)}>{following ? 'Following' : 'Follow'}</button>}</header>{p.image && <img className="post-image" src={p.image} alt={`${p.user}'s ${p.hobby} project`} loading="lazy" />}<div className="social-actions"><button className={likes.includes(p.id) ? 'active' : ''} onClick={() => toggleIn(likes, setLikes, p.id)} aria-label="Like"><Icon name="heart" size={18} />{p.likes + (likes.includes(p.id) ? 1 : 0)}</button><button onClick={() => setCommenting(commenting === p.id ? null : p.id)} aria-label="Comment"><Icon name="message" size={18} />{comments[p.id]?.length || 0}</button><button className={saved.includes(p.id) ? 'active' : ''} onClick={() => toggleIn(saved, setSaved, p.id)} aria-label="Save"><Icon name="bookmark" size={18} /></button></div><p><strong>{p.user}</strong> {p.caption}</p><div className="post-tags">{(p.tags?.length ? p.tags : [p.hobby.toLowerCase().replace(/[^a-z]+/g, '')]).map(t => `#${t}`).join(' ')}</div>{comments[p.id]?.map((c, j) => <p className="comment" key={j}><strong>{data.name || 'You'}</strong> {c}</p>)}{commenting === p.id && <form className="comment-box" onSubmit={e => { e.preventDefault(); if (comment.trim()) { setComments({ ...comments, [p.id]: [...(comments[p.id] || []), comment] }); setComment('') } }}><input value={comment} onChange={e => setComment(e.target.value)} placeholder="Add a kind comment..." /><button>Post</button></form>}</article>)}</div>
+      <div className="social-feed">{visible.map(p => <SocialPost key={p.id} post={p} data={data} onProfile={p.id === 'sample-aanya' ? () => setProfile(true) : undefined} />)}</div>
     </>}
 
     {section === 'circles' && <>
-      <p className="section-intro">Circles are small groups for one hobby. Join one to see its people and posts first.</p>
+      <p className="section-intro">Circles are small groups for one hobby. Tap one to look inside before you join.</p>
       {[['Your hobbies', allHobbies.filter(h => myHobbies.includes(h))], ['Explore other circles', HOBBY_CATEGORIES.filter(h => !myHobbies.includes(h))]].map(([title, list]) => (list as string[]).length > 0 && <div key={title as string}><div className="section-heading"><div><span>{(title as string).toUpperCase()}</span></div></div><div className="circle-list">{(list as string[]).map(h => {
         const joined = social.circles.includes(h)
-        return <div className={`circle-card ${joined ? 'joined' : ''}`} key={h}><span className="circle-icon"><Icon name={hobbyIcon(h)} size={20} /></span><div><strong>{h} Circle</strong><small>{seeded(h, 120, 900) + (joined ? 1 : 0)} members · {seeded(h + 'new', 3, 20)} new posts this week</small></div>{joined ? <div className="circle-actions"><button onClick={() => { setSection('posts'); setScope('all'); setHobbyFilter(h) }}>Open</button><button className="ghost" onClick={() => toggleSocial('circles', h)} aria-label={`Leave ${h} circle`}><Icon name="check" size={14} /></button></div> : <button onClick={() => toggleSocial('circles', h)}>Join</button>}</div>
+        const info = circleDetails(h)
+        return <div role="button" tabIndex={0} className={`circle-card ${joined ? 'joined' : ''}`} key={h} onClick={() => setCircle(h)} onKeyDown={e => { if (e.key === 'Enter') setCircle(h) }}><span className="circle-icon"><Icon name={hobbyIcon(h)} size={20} /></span><div><strong>{h} Circle</strong><small>{(info.members + (joined ? 1 : 0)).toLocaleString()} members · {info.postsThisWeek} new posts this week</small></div>{joined ? <span className="circle-joined-tag"><Icon name="check" size={13} /> Joined</span> : <button onClick={e => { e.stopPropagation(); toggleSocial('circles', h, true) }}>Join</button>}<Icon name="chevron" size={16} /></div>
       })}</div></div>)}
     </>}
 
@@ -818,14 +995,7 @@ function CommunityTab({ data, setData, persistedPosts, onPostCreated, openProjec
       <p className="simulation-note">Sample events for this prototype.</p>
     </>}
 
-    {composer && <div className="modal-backdrop" onClick={() => setComposer(null)}><div className="sheet create-post" onClick={e => e.stopPropagation()}><div className="sheet-handle" /><button className="sheet-close" onClick={() => setComposer(null)} aria-label="Close"><Icon name="close" /></button><p className="eyebrow">SHARE YOUR MOMENT</p><h2>Create a post</h2>
-      {photo ? <div className="post-photo-preview"><img src={photo.url} alt="Your photo" /><button onClick={() => setPhoto(null)} aria-label="Remove photo"><Icon name="close" size={14} /></button></div> : <PhotoPicker label="Add a photo" alt={`${composer.hobby} post by ${data.name || 'a Revive member'}`} onUploaded={setPhoto} />}
-      {!photo && myPhotos.length > 0 && <><p className="sheet-label">Or pick from your finished work</p><div className="photo-choices">{myPhotos.slice(-8).reverse().map(p => <button key={p.url + p.date} onClick={() => { setPhoto(p); setComposer(c => c && { ...c, hobby: p.hobby }) }}><img src={p.url} alt="" /></button>)}</div></>}
-      <label className="field-label">Caption<textarea value={caption} onChange={e => setCaption(e.target.value)} placeholder="What would you like to share?" /></label>
-      <label className="field-label">Hobby<select value={composer.hobby} onChange={e => setComposer({ ...composer, hobby: e.target.value })}>{allHobbies.map(h => <option key={h}>{h}</option>)}</select></label>
-      <label className="field-label">Tags<input value={composer.tags} onChange={e => setComposer({ ...composer, tags: e.target.value })} placeholder="#workinprogress #startagain" /></label>
-      {postError && <p className="auth-error" role="alert">{postError}</p>}
-      <Button disabled={!caption.trim() || posting} onClick={publishPost}>{posting ? 'Publishing…' : 'Publish post'}</Button></div></div>}
+    {composerSheet}
   </div>
 }
 
@@ -939,7 +1109,7 @@ function Dashboard({ data, setData, communityPosts, setCommunityPosts, onLogout 
       {tab === 'Garden' && <GardenScreen data={data} onBack={() => setTab('Home')} highlightId={highlight} />}
       {tab === 'My Hobbies' && <HobbiesTab data={data} setData={setData} view={hobbyView} setView={setHobbyView} onStartTimer={(hobby, projectId) => setTimer({ hobby, projectId })} />}
       {tab === 'Companion' && <CompanionTab data={data} plans={plans} />}
-      {tab === 'Feed' && <FeedTab data={data} setData={setData} openHobby={openHobby} openProject={openProject} addHobby={addHobby} />}
+      {tab === 'Feed' && <FeedTab data={data} setData={setData} openHobby={openHobby} openProject={openProject} addHobby={addHobby} communityPosts={communityPosts} onPostCreated={post => setCommunityPosts(posts => [post, ...posts])} />}
       {tab === 'Community' && <CommunityTab data={data} setData={setData} persistedPosts={communityPosts} onPostCreated={post => setCommunityPosts(posts => [post, ...posts])} openProject={openProject} addHobby={addHobby} />}
       {tab === 'Profile' && <ProfileTab data={data} setData={setData} onLogout={onLogout} />}</main>
     <BottomNav tab={tab === 'Garden' ? 'Home' : tab} setTab={setTab} />
