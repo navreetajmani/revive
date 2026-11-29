@@ -380,3 +380,9 @@ blockquote { border-left-color:var(--blue); }
 .circle-view:has(.chat-view) { padding:0; }
 .chat-end { height:1px; scroll-margin-bottom:120px; }
 .chat-body { padding-bottom:12px; }
+
+/* Headings: tracking scales with size so smaller titles never squash together. */
+h1 { letter-spacing:-0.035em; }
+.timer-body h1, .project-title { letter-spacing:-0.01em; }
+h1 { word-spacing:.06em; }
+.timer-body h1, .project-title { word-spacing:.14em; }
