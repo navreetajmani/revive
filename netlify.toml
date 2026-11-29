@@ -1,0 +1,15 @@
+# Netlify settings for Revive.
+#
+# The app's Payload admin panel only works inside Figma Make. On Netlify the app
+# uses a Postgres database instead: enable "Netlify DB" (Neon) for this site, or
+# set DATABASE_URL to any Postgres connection string. Tables are created
+# automatically on first use.
+
+[build]
+  # `pnpm build` runs `payload build`, which needs Figma's backend, so build with Next.js directly.
+  command = "pnpm exec next build"
+  publish = ".next"
+
+[build.environment]
+  NODE_VERSION = "24"
+  NODE_OPTIONS = "--no-deprecation"

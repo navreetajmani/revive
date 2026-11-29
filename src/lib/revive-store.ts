@@ -4,6 +4,7 @@ import { cookies } from 'next/headers'
 import type { Payload } from 'payload'
 
 import * as local from './local-store'
+import * as pg from './pg-store'
 import { defaultReviveData, type CommunityPostView, type ReviveData } from './revive-types'
 
 /**
@@ -18,7 +19,7 @@ import { defaultReviveData, type CommunityPostView, type ReviveData } from './re
 export type AppUser = { id: string; email: string; name: string; raw?: any }
 
 export type ReviveStore = {
-  mode: 'payload' | 'local'
+  mode: 'payload' | 'postgres' | 'local'
   currentUser(): Promise<AppUser | null>
   signUp(email: string, password: string, name: string): Promise<AppUser>
   login(email: string, password: string): Promise<AppUser>
@@ -56,7 +57,11 @@ function getPayloadOrNull() {
     } catch (error) {
       const message = error instanceof Error ? `${error.name} ${error.message}` : String(error)
       if (/FigmaEnvironment|Environment ID|FIGMA_/i.test(message)) {
-        console.info('[Revive] Figma backend not available here; using the local demo database (.data/revive-db.json).')
+        console.info(
+          process.env.NETLIFY_DATABASE_URL || process.env.DATABASE_URL
+            ? '[Revive] Figma backend not available here; using the Postgres database.'
+            : '[Revive] Figma backend not available here; using the local demo database (.data/revive-db.json).',
+        )
         return null
       }
       payloadPromise = null
@@ -68,7 +73,13 @@ function getPayloadOrNull() {
 
 export async function getStore(): Promise<ReviveStore> {
   const payload = await getPayloadOrNull()
-  return payload ? payloadStore(payload) : localStore()
+  if (payload) return payloadStore(payload)
+  return pg.databaseUrl() ? simpleStore(pg, 'postgres') : simpleStore(local, 'local')
+}
+
+/** Reads a photo saved by the Postgres or local database (not used for Payload media). */
+export function readStoredPhoto(id: string) {
+  return pg.databaseUrl() ? pg.readPhoto(id) : local.readPhoto(id)
 }
 
 /* ---------------------------------------------------------------- Payload */
@@ -302,16 +313,18 @@ function payloadStore(payload: Payload): ReviveStore {
   return store
 }
 
-/* ------------------------------------------------------------ Local (dev) */
+/* ------------------------------------------- Postgres (hosted) or local file */
 
-function localStore(): ReviveStore {
+type SimpleBackend = typeof local
+
+function simpleStore(local: SimpleBackend, mode: 'postgres' | 'local'): ReviveStore {
   const startSession = async (userId: string) => {
     const { token, maxAge } = await local.createSession(userId)
-    ;(await cookies()).set(LOCAL_COOKIE, token, { httpOnly: true, sameSite: 'lax', path: '/', maxAge })
+    ;(await cookies()).set(LOCAL_COOKIE, token, { httpOnly: true, sameSite: 'lax', secure: process.env.NODE_ENV === 'production', path: '/', maxAge })
   }
 
   return {
-    mode: 'local',
+    mode,
     async currentUser() {
       const token = (await cookies()).get(LOCAL_COOKIE)?.value
       return token ? local.userForSession(token) : null
@@ -351,9 +364,9 @@ function localStore(): ReviveStore {
     async createPost(user, post) {
       await local.createPost(user.id, user.name || 'Revive member', post)
     },
-    async savePhoto(_user, photo) {
+    async savePhoto(user, photo) {
       const file = dataUrlToFile(photo.dataUrl, 'photo')
-      const id = await local.savePhoto(file.data, file.name.split('.').pop() as 'jpg' | 'png' | 'webp')
+      const id = await local.savePhoto(file.data, file.name.split('.').pop() as 'jpg' | 'png' | 'webp', user.id)
       return { url: `/local-photos/${id}` }
     },
   }

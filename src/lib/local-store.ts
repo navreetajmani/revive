@@ -192,7 +192,7 @@ const PHOTO_DIR = path.join(process.cwd(), '.data', 'photos')
 const PHOTO_ID = /^[0-9a-f-]{36}\.(jpg|png|webp)$/
 
 /** Saves an uploaded photo to `.data/photos` and returns its id (file name). */
-export async function savePhoto(data: Buffer, extension: 'jpg' | 'png' | 'webp') {
+export async function savePhoto(data: Buffer, extension: 'jpg' | 'png' | 'webp', _ownerId?: string) {
   await fs.mkdir(PHOTO_DIR, { recursive: true })
   const id = `${crypto.randomUUID()}.${extension}`
   await fs.writeFile(path.join(PHOTO_DIR, id), data)
