@@ -1,7 +1,7 @@
 'use client'
 
 import Image from 'next/image'
-import { FormEvent, ReactNode, useEffect, useMemo, useRef, useState, type Dispatch, type SetStateAction } from 'react'
+import { FormEvent, ReactNode, createContext, useContext, useEffect, useMemo, useRef, useState, type Dispatch, type SetStateAction } from 'react'
 
 import {
   createCommunityPostAction,
@@ -86,9 +86,44 @@ const companionColors = [
 ]
 const companionPatterns = ['Plain', 'Spots', 'Patch']
 
+/** Lets the progress dots jump back to an earlier question. */
+const StepJump = createContext<(step: number) => void>(() => {})
+
+/** The questions run from step 3 to step 11. */
+const FIRST_QUESTION = 3
+const LAST_QUESTION = 11
+
 function Progress({ step }: { step: number }) {
-  const percent = Math.max(5, ((step - 1) / 11) * 100)
-  return <div className="progress-wrap"><div className="progress-label"><span>Your story</span><span>{Math.max(1, step - 1)} of 11</span></div><div className="progress"><span style={{ width: `${percent}%` }} /></div></div>
+  const jump = useContext(StepJump)
+  const total = LAST_QUESTION - FIRST_QUESTION + 1
+  const current = step - FIRST_QUESTION + 1
+  return (
+    <div className="progress-wrap">
+      <div className="progress-label"><span>Your story</span><span>{current} of {total}</span></div>
+      <div className="step-dots">
+        {Array.from({ length: total }, (_, i) => {
+          const target = FIRST_QUESTION + i
+          const done = target < step
+          return (
+            <button
+              key={target}
+              type="button"
+              className={done ? 'done' : target === step ? 'current' : ''}
+              disabled={!done}
+              onClick={() => jump(target)}
+              aria-label={done ? `Go back to question ${i + 1}` : `Question ${i + 1}`}
+              aria-current={target === step ? 'step' : undefined}
+            />
+          )
+        })}
+      </div>
+    </div>
+  )
+}
+
+/** Small grey square back button that sits to the left of the main action. */
+function BackSquare({ onClick }: { onClick: () => void }) {
+  return <button type="button" className="back-square" onClick={onClick} aria-label="Go back"><Icon name="back" size={18} /></button>
 }
 
 function OnboardingShell({ step, title, eyebrow, children, onBack, footer, compact = false }: { step: number; title: string; eyebrow?: string; children: ReactNode; onBack: () => void; footer?: ReactNode; compact?: boolean }) {
@@ -96,7 +131,6 @@ function OnboardingShell({ step, title, eyebrow, children, onBack, footer, compa
     <div className="screen onboarding-screen">
       <header className="topbar">
         <Logo small />
-        <button className="icon-button" onClick={onBack} aria-label="Go back"><Icon name="back" /></button>
       </header>
       <Progress step={step} />
       <main className={`screen-content ${compact ? 'compact' : ''}`}>
@@ -104,7 +138,7 @@ function OnboardingShell({ step, title, eyebrow, children, onBack, footer, compa
         <h1>{title}</h1>
         {children}
       </main>
-      {footer && <footer className="sticky-footer">{footer}</footer>}
+      <footer className="sticky-footer"><div className="footer-row"><BackSquare onClick={onBack} />{footer}</div></footer>
     </div>
   )
 }
@@ -134,7 +168,7 @@ function Welcome({ onNext, onLogin }: { onNext: () => void; onLogin: () => void 
 function Reassurance({ onNext, onBack }: { onNext: () => void; onBack: () => void }) {
   return (
     <div className="screen reassurance">
-      <header className="topbar"><Logo small /><button className="icon-button" onClick={onBack} aria-label="Go back"><Icon name="back" /></button></header>
+      <header className="topbar"><Logo small /></header>
       <main>
         <ReassureArt />
         <p className="eyebrow">A gentle reminder</p>
@@ -142,7 +176,7 @@ function Reassurance({ onNext, onBack }: { onNext: () => void; onBack: () => voi
         <p className="lead">Your hobbies don't have an expiry date. You haven't failed, and you don't need to pick up exactly where you left off. We're here to help you find your way back.</p>
         <blockquote>“You don't have to start where you left off. You just have to start again.”</blockquote>
       </main>
-      <footer><Button onClick={onNext}>Get started</Button></footer>
+      <footer><div className="footer-row"><BackSquare onClick={onBack} /><Button onClick={onNext}>Get started</Button></div></footer>
     </div>
   )
 }
@@ -376,7 +410,7 @@ function AuthScreen({ data, setData, finish, back, initialLogin = false }: StepP
         <span><small>REVIVE · now</small><strong>Your reset code</strong><em>Use {notice} to reset your Revive password.</em></span>
       </button>
     )}
-    <header className="topbar"><Logo small /><button className="icon-button" onClick={backAction} aria-label="Go back"><Icon name="back" /></button></header>
+    <header className="topbar"><Logo small /></header>
     <main><div className="auth-heading"><span><Icon name={c.icon} size={24} /></span><p className="eyebrow">{c.eyebrow}</p><h1>{c.title}</h1><p>{c.lead}</p></div>
       <form onSubmit={submit}>
         {mode === 'signup' && <label>Full name<input required value={data.name} onChange={e => setData({ ...data, name: e.target.value })} placeholder="What should we call you?" autoComplete="name" /></label>}
@@ -388,7 +422,7 @@ function AuthScreen({ data, setData, finish, back, initialLogin = false }: StepP
         {mode === 'login' && <button type="button" className="forgot" onClick={() => switchMode('forgot')}>Forgot password?</button>}
         {mode === 'code' && <button type="button" className="forgot" onClick={() => run(() => requestPasswordResetAction(email), (r) => setNotice(r.demoCode ?? null))}>Didn&apos;t get it? Send a new code</button>}
         {error && <p className="auth-error" role="alert">{error}</p>}
-        <Button type="submit" disabled={pending || (mode === 'code' && code.length < 6)}>{pending ? 'One moment…' : c.cta}</Button>
+        <div className="footer-row"><BackSquare onClick={backAction} /><Button type="submit" disabled={pending || (mode === 'code' && code.length < 6)}>{pending ? 'One moment…' : c.cta}</Button></div>
       </form>
       {(mode === 'signup' || mode === 'login') && (
         <p className="auth-switch">{mode === 'login' ? 'New to Revive?' : 'Already have an account?'} <button onClick={() => switchMode(mode === 'login' ? 'signup' : 'login')}>{mode === 'login' ? 'Create an account' : 'Log in'}</button></p>
@@ -919,7 +953,7 @@ export default function App({ authenticated: initialAuthenticated, data: initial
     return () => window.clearTimeout(timer)
   }, [authenticated, data, step])
   const logout = async () => { await logoutAction(); setAuthenticated(false); setData(defaultReviveData); setCommunityPosts([]); setLoginDirect(false); setStep(1) }
-  return <div className="app-canvas"><div className="device-shell">
+  return <StepJump.Provider value={setStep}><div className="app-canvas"><div className="device-shell">
     <span className="device-button action" aria-hidden="true" />
     <span className="device-button volume-up" aria-hidden="true" />
     <span className="device-button volume-down" aria-hidden="true" />
@@ -942,5 +976,5 @@ export default function App({ authenticated: initialAuthenticated, data: initial
       {step === 13 && hydrated && <Dashboard data={data} setData={setData} communityPosts={communityPosts} setCommunityPosts={setCommunityPosts} onLogout={logout} />}
       <div className="home-indicator" aria-hidden="true" />
     </div>
-  </div></div>
+  </div></div></StepJump.Provider>
 }
