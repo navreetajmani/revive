@@ -58,7 +58,7 @@ function getPayloadOrNull() {
       const message = error instanceof Error ? `${error.name} ${error.message}` : String(error)
       if (/FigmaEnvironment|Environment ID|FIGMA_/i.test(message)) {
         console.info(
-          process.env.NETLIFY_DATABASE_URL || process.env.DATABASE_URL
+          pg.databaseUrl()
             ? '[Revive] Figma backend not available here; using the Postgres database.'
             : '[Revive] Figma backend not available here; using the local demo database (.data/revive-db.json).',
         )

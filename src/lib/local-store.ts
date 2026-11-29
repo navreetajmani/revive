@@ -150,7 +150,7 @@ export async function deleteSession(token: string) {
   })
 }
 
-export async function loadJourney(userId: string) {
+export async function loadJourney(userId: string): Promise<ReviveData | null> {
   const db = await readDB()
   return db.journeys[userId] ?? null
 }
