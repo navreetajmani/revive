@@ -56,6 +56,13 @@ export default function RootLayout({
     <html lang={language}>
       <head>
         {renderHeadCustomCode(customScripts?.headStart, "head-start")}
+        <link rel="preconnect" href="https://fonts.googleapis.com" />
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="" />
+        {/* eslint-disable-next-line @next/next/no-page-custom-font */}
+        <link
+          rel="stylesheet"
+          href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:ital,wght@1,700;1,800;1,900&family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@500;600;700;800&display=swap"
+        />
         {renderHeadCustomCode(customScripts?.headEnd, "head-end")}
       </head>
       <body className="min-h-screen bg-white text-zinc-950 antialiased">

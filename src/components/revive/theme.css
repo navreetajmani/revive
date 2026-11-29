@@ -1,0 +1,152 @@
+/*
+ * Cool monochrome theme. Blues and blue-greys everywhere, with the brand
+ * yellow (--sun) kept as a small accent. Loaded after revive.css.
+ */
+
+/* Backdrop behind the phone: deep navy with a soft glow. */
+.app-canvas { background:radial-gradient(1200px 700px at 50% 35%, #1f3a8f 0%, #13245e 45%, #0a1438 100%); }
+.device-shell { box-shadow:0 40px 90px #02081f, inset 0 0 0 1px #a9abb066, inset 0 0 0 3px #15171b; }
+
+/* Accent yellow — only where it means "you / now". */
+.logo-mark { background:var(--sun); }
+.bottom-nav button:nth-child(3) .nav-icon { background:var(--sun); }
+.bottom-nav button:nth-child(3).active .nav-icon { background:var(--blue); color:white; }
+.step-card.current .step-node, .project-step.current .path-node, .stage-ladder li.current > span { background:var(--sun); border-color:var(--sun); box-shadow:0 0 0 5px #f5dd6940; }
+.timer-round { background:var(--sun); }
+.progress span, .rv-progress.tiny > i, .continue-card .rv-progress.rv-progress > i, .path-bar.rv-progress > i, .assess-dots i.done { background:var(--sun); }
+.project-meter .rv-progress.rv-progress > i { background:linear-gradient(90deg,#8aa4ef,var(--blue)); }
+.wa-chip.chip-3 { background:var(--sun); }
+blockquote { border-left-color:var(--blue); }
+
+/* Cool, crisp surfaces. */
+.screen, .mobile-frame, .pause-flow { background:var(--ivory); }
+.dashboard-topbar, .topbar { background:rgba(244,246,251,.94); }
+.bottom-nav { background:rgba(255,255,255,.92); border-top-color:var(--line); }
+.bottom-nav button { color:#8a92a6; }
+.primary-button { background:linear-gradient(135deg,#2a54c9,#173586); box-shadow:0 10px 22px #17358633; }
+.primary-button:hover { background:linear-gradient(135deg,#2148b6,#11296b); }
+
+/* Big, confident screen titles in the brand's condensed italic. */
+.app-header h1 {
+  font-family:'Barlow Condensed', 'Arial Narrow', sans-serif;
+  font-style:italic;
+  font-weight:800;
+  text-transform:uppercase;
+  letter-spacing:.3px;
+  font-size:36px;
+  line-height:1;
+  color:var(--ink);
+}
+.app-header p { color:var(--muted); }
+.eyebrow { letter-spacing:1.8px; }
+.section-heading span { color:#5a6fae; }
+
+/* Monochrome difficulty scale: light → mid → deep blue. */
+.difficulty-easy, .library-level.difficulty-easy span { background:#e3eafc; color:#3a5bbf; }
+.difficulty-medium, .library-level.difficulty-medium span { background:#9fb4ee; color:#0f2464; }
+.difficulty-hard, .library-level.difficulty-hard span { background:#173586; color:white; }
+
+/* Blue hero cards instead of warm ones. */
+.companion-banner:after { background:#ffffff1f; }
+.community-event { background:linear-gradient(160deg,#eaf0fd,#f6f8fd); border-color:#d3ddf5; }
+.community-event > span, .event-date { background:var(--blue); color:white; }
+.community-event small { color:#4a5d96; }
+.idea-card button, .challenge-actions button, .circle-card button { background:var(--blue); }
+.challenge-actions button + button { background:#e3eafc; color:#173586; }
+.reason-chip { background:#e3eafc; color:#2a4296; }
+.skip-note { background:#e9eefc; }
+
+/* Feed & community chips in cool greys. */
+.interest-chips button { border-color:var(--line); color:#5e667c; }
+.scope-tabs { background:#e3e8f1; }
+.feed-skeleton { background:linear-gradient(90deg,#e3e8f1 0%,#f1f3f8 50%,#e3e8f1 100%); background-size:200% 100%; }
+.library-card.is-finished .library-thumb { background:#e3eafc; color:var(--blue); }
+.circle-actions .ghost { background:#e3eafc; color:var(--blue); }
+.challenge-card > small { color:#3a5bbf; }
+
+/* ------------------------------------------------ sunny yellow cards
+ * A few hero cards use the logo's yellow, with navy text and the same crisp
+ * offset shadow as the R mark, so they feel like part of the brand.
+ */
+.garden-square, .idea-card, .finished-card, .mini-summary, .stat-grid div:first-child, .challenge-card:first-child {
+  background:radial-gradient(120% 90% at 100% 0%, #fff3b0 0%, var(--sun) 55%, #f0d24f 100%);
+  border:1.5px solid #173586;
+  box-shadow:4px 4px 0 #173586;
+  color:#173586;
+}
+.garden-square p, .garden-square small, .garden-square strong { color:#173586; }
+.garden-square .mini-garden2 { border-bottom:1.5px solid #173586; }
+
+.idea-card small, .idea-card p, .idea-card h3 { color:#173586; }
+.idea-icon { background:#173586; color:var(--sun); }
+.idea-card .difficulty { background:#ffffffa8; color:#173586; }
+
+.finished-head strong, .finished-head p { color:#173586; }
+.finished-card .photo-picker { background:#fffbe6; border-color:#173586; }
+.finished-card .again-button { border-color:#173586; }
+.photo-strip small { color:#173586; }
+
+.mini-summary > span { background:#173586; color:var(--sun); }
+.mini-summary small { color:#33467d; }
+
+.stat-grid div:first-child strong, .stat-grid div:first-child span { color:#173586; }
+
+.challenge-card:first-child .challenge-top > span, .challenge-card:first-child p, .challenge-card:first-child > small { color:#173586; }
+.challenge-card:first-child .difficulty { background:#ffffffa8; color:#173586; }
+.challenge-card:first-child .challenge-actions button + button { background:#ffffffb8; }
+.garden-square .mini-garden2 { height:78px; }
+.garden-square p { max-width:100%; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+
+/* ------------------------------------------- sunny onboarding questions
+ * On the setup questions, chosen answers turn logo-yellow with a navy outline
+ * and the R mark's offset shadow; icon tiles and helper cards are yellow too.
+ */
+.onboarding-screen .hobby-choice .hobby-icon,
+.onboarding-screen .conversation-card > span,
+.onboarding-screen .notification-icon,
+.assess-icon { background:var(--sun); color:#173586; }
+
+.onboarding-screen .hobby-choice.selected,
+.onboarding-screen .option-row.selected,
+.onboarding-screen .radio-list button.selected,
+.onboarding-screen .pet-picker button.selected,
+.onboarding-screen .pattern-picker button.selected,
+.assess-options button.selected {
+  background:var(--sun);
+  border-color:#173586;
+  box-shadow:3px 3px 0 #173586;
+  color:#173586;
+}
+.onboarding-screen .hobby-choice.selected .hobby-icon { background:#173586; color:var(--sun); }
+.onboarding-screen .hobby-choice > i { background:#173586; color:var(--sun); }
+.onboarding-screen .option-row.selected i { background:#173586; border-color:#173586; color:var(--sun); }
+.onboarding-screen .radio-list button.selected > i { border-color:#173586; background:white; }
+.onboarding-screen .radio-list button.selected > i span { background:#173586; }
+.assess-options button.selected small { color:#33467d; }
+.assess-options button.selected i { background:#173586; border-color:#173586; color:var(--sun); }
+
+.onboarding-screen .tag-cloud button.selected,
+.onboarding-screen .pill-list button.selected,
+.onboarding-screen .quick-days button.selected {
+  background:var(--sun);
+  border-color:#173586;
+  color:#173586;
+  font-weight:700;
+}
+.onboarding-screen .day-row button.selected,
+.onboarding-screen .slot-grid > button.selected,
+.onboarding-screen .slot-custom.selected { background:#173586; border-color:#173586; color:var(--sun); }
+.onboarding-screen .slot-grid > button.selected small, .onboarding-screen .slot-custom.selected small { color:#f5dd69c0; }
+.onboarding-screen .day-row button.weekend:not(.selected) { background:#fdf6d3; border-color:#efe2a3; }
+
+.onboarding-screen .encouragement,
+.onboarding-screen .conversation-card,
+.onboarding-screen .selected-pet-card {
+  background:radial-gradient(120% 90% at 100% 0%, #fff3b0 0%, var(--sun) 60%, #f0d24f 100%);
+  border:1.5px solid #173586;
+  box-shadow:4px 4px 0 #173586;
+  color:#173586;
+}
+.onboarding-screen .encouragement svg { color:#173586; }
+.onboarding-screen .selected-pet-card span, .onboarding-screen .selected-pet-card small { color:#33467d; }
+.onboarding-screen .conversation-card > span { background:#173586; color:var(--sun); }
