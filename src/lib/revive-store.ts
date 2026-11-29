@@ -5,7 +5,7 @@ import type { Payload } from 'payload'
 
 import * as local from './local-store'
 import * as pg from './pg-store'
-import { defaultReviveData, type CommunityPostView, type ReviveData } from './revive-types'
+import { defaultReviveData, type CircleMessage, type CommunityPostView, type ReviveData } from './revive-types'
 
 /**
  * Revive's data layer.
@@ -30,6 +30,8 @@ export type ReviveStore = {
   saveJourney(user: AppUser, data: ReviveData): Promise<void>
   listPosts(user: AppUser | null): Promise<CommunityPostView[]>
   createPost(user: AppUser, post: NewPost): Promise<void>
+  listMessages(user: AppUser, circle: string): Promise<CircleMessage[]>
+  sendMessage(user: AppUser, circle: string, body: string): Promise<CircleMessage>
   /** Stores a photo (as a JPEG data URL) and returns where it can be viewed. */
   savePhoto(user: AppUser, photo: { dataUrl: string; alt: string }): Promise<{ url: string; mediaId?: string }>
 }
@@ -299,6 +301,38 @@ function payloadStore(payload: Payload): ReviveStore {
       })
     },
 
+    async listMessages(user, circle) {
+      const result = await payload.find({
+        collection: 'circle-messages' as any,
+        where: { circle: { equals: circle } },
+        sort: '-createdAt',
+        limit: 100,
+        depth: 0,
+        user: user.raw,
+        overrideAccess: false,
+      })
+      return (result.docs as any[]).reverse().map((doc) => ({
+        id: String(doc.id),
+        circle: doc.circle,
+        user: doc.authorName || 'Revive member',
+        initial: (doc.authorName || 'R').slice(0, 1).toUpperCase(),
+        body: doc.body,
+        createdAt: doc.createdAt,
+        mine: String(typeof doc.owner === 'object' ? doc.owner?.id : doc.owner) === user.id,
+      }))
+    },
+
+    async sendMessage(user, circle, body) {
+      const doc = (await payload.create({
+        collection: 'circle-messages' as any,
+        // owner and authorName are injected by protected field hooks.
+        data: { circle, body } as any,
+        user: user.raw,
+        overrideAccess: false,
+      })) as any
+      return { id: String(doc.id), circle, user: doc.authorName || user.name || 'You', initial: (doc.authorName || user.name || 'Y').slice(0, 1).toUpperCase(), body, createdAt: doc.createdAt, mine: true }
+    },
+
     async savePhoto(user, photo) {
       const doc = await payload.create({
         collection: 'media',
@@ -363,6 +397,12 @@ function simpleStore(local: SimpleBackend, mode: 'postgres' | 'local'): ReviveSt
     },
     async createPost(user, post) {
       await local.createPost(user.id, user.name || 'Revive member', post)
+    },
+    async listMessages(user, circle) {
+      return local.listMessages(circle, user.id)
+    },
+    async sendMessage(user, circle, body) {
+      return local.sendMessage(user.id, user.name || 'Revive member', circle, body)
     },
     async savePhoto(user, photo) {
       const file = dataUrlToFile(photo.dataUrl, 'photo')

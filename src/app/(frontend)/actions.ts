@@ -1,10 +1,11 @@
 'use server'
 
-import { canonicalHobby, guideFor } from '@/lib/hobby-paths'
+import { HOBBY_CATEGORIES, canonicalHobby, guideFor } from '@/lib/hobby-paths'
 import { DAYS, REMINDER_OPTIONS, normaliseTime } from '@/lib/revive-progress'
 import { getStore, type AppUser, type ReviveStore } from '@/lib/revive-store'
 import {
   defaultReviveData,
+  type CircleMessage,
   type CommunityPostView,
   type FeedItem,
   type HobbyAssessment,
@@ -456,4 +457,43 @@ export async function getInitialReviveState(): Promise<{
     store.listPosts(user),
   ])
   return { authenticated: Boolean(user), data, communityPosts }
+}
+
+/* --------------------------------------------------------- circle chat */
+
+const validCircle = (circle: unknown) => {
+  const name = canonicalHobby(text(circle, 80))
+  return HOBBY_CATEGORIES.includes(name) ? name : ''
+}
+
+/** Latest messages in a circle's group chat (signed-in members only). */
+export async function listCircleMessagesAction(circle: string): Promise<{ ok: boolean; messages: CircleMessage[]; message?: string }> {
+  const name = validCircle(circle)
+  if (!name) return { ok: false, messages: [], message: 'That circle does not exist.' }
+  try {
+    const store = await getStore()
+    const user = await store.currentUser()
+    if (!user) return { ok: false, messages: [], message: 'Please sign in to see the chat.' }
+    return { ok: true, messages: await store.listMessages(user, name) }
+  } catch (error) {
+    console.error('[Revive] Loading chat failed', error)
+    return { ok: false, messages: [], message: 'The chat could not load right now.' }
+  }
+}
+
+/** Sends a message to a circle's group chat. */
+export async function sendCircleMessageAction(circle: string, body: string): Promise<{ ok: boolean; sent?: CircleMessage; message?: string }> {
+  const name = validCircle(circle)
+  const clean = text(body, 500)
+  if (!name) return { ok: false, message: 'That circle does not exist.' }
+  if (!clean) return { ok: false, message: 'Write a message first.' }
+  try {
+    const store = await getStore()
+    const user = await store.currentUser()
+    if (!user) return { ok: false, message: 'Please sign in to chat.' }
+    return { ok: true, sent: await store.sendMessage(user, name, clean) }
+  } catch (error) {
+    console.error('[Revive] Sending chat message failed', error)
+    return { ok: false, message: 'Your message could not be sent. Try again.' }
+  }
 }

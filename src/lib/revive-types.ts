@@ -190,3 +190,15 @@ export type CommunityPostView = {
   createdAt?: string
   tags?: string[]
 }
+
+/** One message in a circle's group chat. */
+export type CircleMessage = {
+  id: string
+  circle: string
+  user: string
+  initial: string
+  body: string
+  createdAt: string
+  /** True when the signed-in person sent it. */
+  mine?: boolean
+}

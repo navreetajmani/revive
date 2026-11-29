@@ -10,6 +10,7 @@ import { Tags } from './collections/Tags'
 import { Users } from './collections/Users'
 import { Journeys } from './collections/Journeys'
 import { CommunityPosts } from './collections/CommunityPosts'
+import { CircleMessages } from './collections/CircleMessages'
 
 const filename = fileURLToPath(import.meta.url)
 const dirname = path.dirname(filename)
@@ -33,7 +34,7 @@ export default buildFigmaConfig({
     fallbackLanguage: 'en',
     supportedLanguages: { 'en': adminLanguage },
   },
-  collections: [Admins, Users, Journeys, CommunityPosts, Media, Folders, Tags],
+  collections: [Admins, Users, Journeys, CommunityPosts, CircleMessages, Media, Folders, Tags],
   typescript: {
     outputFile: path.resolve(dirname, 'payload-types.ts'),
   },

@@ -4,7 +4,7 @@ import crypto from 'crypto'
 import { promises as fs } from 'fs'
 import path from 'path'
 
-import type { CommunityPostView, ReviveData } from './revive-types'
+import type { CircleMessage, CommunityPostView, ReviveData } from './revive-types'
 
 /**
  * Local demo database.
@@ -28,11 +28,14 @@ type LocalSession = { tokenHash: string; userId: string; expires: number }
 
 type LocalPost = CommunityPostView & { ownerId: string; tags: string[] }
 
+type LocalMessage = Omit<CircleMessage, 'mine'> & { ownerId: string }
+
 type LocalDB = {
   users: LocalUser[]
   sessions: LocalSession[]
   journeys: Record<string, ReviveData>
   posts: LocalPost[]
+  messages: LocalMessage[]
 }
 
 const DB_FILE = path.join(process.cwd(), '.data', 'revive-db.json')
@@ -48,9 +51,10 @@ async function readDB(): Promise<LocalDB> {
       sessions: parsed.sessions ?? [],
       journeys: parsed.journeys ?? {},
       posts: parsed.posts ?? [],
+      messages: parsed.messages ?? [],
     }
   } catch {
-    return { users: [], sessions: [], journeys: {}, posts: [] }
+    return { users: [], sessions: [], journeys: {}, posts: [], messages: [] }
   }
 }
 
@@ -183,6 +187,36 @@ export async function createPost(userId: string, authorName: string, post: { cap
       likes: 0,
       createdAt: new Date().toISOString(),
     })
+  })
+}
+
+/* ---------------------------------------------------------------- messages */
+
+export async function listMessages(circle: string, viewerId?: string): Promise<CircleMessage[]> {
+  const db = await readDB()
+  return db.messages
+    .filter((message) => message.circle === circle)
+    .slice(-100)
+    .map(({ ownerId, ...message }) => ({ ...message, mine: ownerId === viewerId }))
+}
+
+export async function sendMessage(userId: string, authorName: string, circle: string, body: string): Promise<CircleMessage> {
+  return transaction((db) => {
+    const message: LocalMessage = {
+      id: crypto.randomUUID(),
+      ownerId: userId,
+      circle,
+      user: authorName,
+      initial: authorName.slice(0, 1).toUpperCase() || 'R',
+      body,
+      createdAt: new Date().toISOString(),
+    }
+    db.messages.push(message)
+    // Keep the demo file small: the newest 500 messages per circle are plenty.
+    const forCircle = db.messages.filter((m) => m.circle === circle)
+    if (forCircle.length > 500) db.messages = db.messages.filter((m) => m.circle !== circle || forCircle.slice(-500).includes(m))
+    const { ownerId: _ownerId, ...rest } = message
+    return { ...rest, mine: true }
   })
 }
 

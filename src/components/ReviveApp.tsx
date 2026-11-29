@@ -1,15 +1,17 @@
 'use client'
 
 import Image from 'next/image'
-import { FormEvent, ReactNode, createContext, useContext, useEffect, useMemo, useRef, useState, type Dispatch, type SetStateAction } from 'react'
+import { FormEvent, Fragment, ReactNode, createContext, useContext, useEffect, useMemo, useRef, useState, type Dispatch, type SetStateAction } from 'react'
 
 import {
   createCommunityPostAction,
+  listCircleMessagesAction,
   loginAction,
   logoutAction,
   requestPasswordResetAction,
   resetPasswordAction,
   saveJourneyAction,
+  sendCircleMessageAction,
   signUpAction,
   verifyResetCodeAction,
 } from '@/app/(frontend)/actions'
@@ -38,6 +40,7 @@ import {
   defaultReviveData,
   firstName,
   petName,
+  type CircleMessage,
   type CommunityPostView,
   type FeedItem,
   type GardenReward,
@@ -832,6 +835,10 @@ function CircleView({ hobby, data, posts, joined, onJoin, onLeave, onBack, onPos
   eventDate.setHours(seeded(hobby, 0, 2) ? 18 : 10, 30, 0, 0)
   const going = data.social.events.includes(`event-${hobby}`)
   const join = () => { onJoin(); setJustJoined(true) }
+  const [chatOpen, setChatOpen] = useState(false)
+  const preview = sampleChat(hobby).at(-1)!
+
+  if (chatOpen && joined) return <CircleChat hobby={hobby} data={data} members={info.members + 1} online={info.online} onBack={() => setChatOpen(false)} />
 
   return <div className="tab-screen circle-view">
     <button className="back-link" onClick={onBack}><Icon name="back" />Circles</button>
@@ -878,6 +885,15 @@ function CircleView({ hobby, data, posts, joined, onJoin, onLeave, onBack, onPos
       </section>
     )}
 
+    <button className={`chat-entry ${joined ? '' : 'locked'}`} onClick={() => (joined ? setChatOpen(true) : join())}>
+      <span className="chat-entry-icon"><Icon name="message" size={20} /></span>
+      <div>
+        <strong>Group chat <i className="online-dot" /> {info.online} online</strong>
+        <small>{joined ? <><b>{preview.user}:</b> {preview.body}</> : `Join to chat with ${(info.members).toLocaleString()} members`}</small>
+      </div>
+      <span className="chat-entry-cta">{joined ? 'Open' : 'Join'}</span>
+    </button>
+
     <div className="section-heading"><div><span>ABOUT</span><h2>What this circle is for</h2></div></div>
     <p className="circle-about">{info.about}</p>
     <div className="circle-rules">
@@ -901,6 +917,143 @@ function CircleView({ hobby, data, posts, joined, onJoin, onLeave, onBack, onPos
     {!circlePosts.length && <div className="empty-state"><Icon name="camera" /><p>No posts yet. {joined ? 'Be the first to share something!' : 'Join and be the first to share.'}</p></div>}
     <div className="social-feed">{visiblePosts.map(p => <SocialPost key={p.id} post={p} data={data} />)}</div>
     {!joined && circlePosts.length > 1 && <div className="circle-locked"><Icon name="lock" size={16} /><p>Join to see all {circlePosts.length} posts from this circle.</p><button onClick={join}>Join</button></div>}
+  </div>
+}
+
+/* ------------------------------------------------------------ circle chat */
+
+type ChatLine = CircleMessage & { sample?: boolean; reply?: boolean }
+
+/** A few friendly opening messages so a circle's chat never feels empty. */
+function sampleChat(hobby: string): ChatLine[] {
+  const info = circleDetails(hobby)
+  const project = guideFor(hobby).projects[0]
+  const step = project.steps[Math.min(1, project.steps.length - 1)]
+  const [a, b, c] = info.faces
+  // Stamped a few hours before now, so they always come before anything new.
+  const ago = (minutes: number) => new Date(Date.now() - minutes * 60_000).toISOString()
+  const lines: [string, string, number][] = [
+    [a, `Morning everyone ☀️ who's doing this week's challenge?`, 290],
+    [b, `Me! Trying "${step.title.toLowerCase()}" later`, 282],
+    [b, `${step.tip}`, 281],
+    [c, 'Saving that tip 🙌', 268],
+    [a, `Welcome to everyone new this week 💛 no question is too small here`, 215],
+  ]
+  return lines.map(([user, body, minutes], i) => ({ id: `sample-${hobby}-${i}`, circle: hobby, user, initial: user[0], body, createdAt: ago(minutes), sample: true }))
+}
+
+const REPLIES = [
+  'Love that! 🔥', 'You’ve got this 💛', 'Ooh share a pic when you’re done!', 'That’s such a good start 👏',
+  'Same here honestly 😅 small steps!', 'Welcome!! so glad you’re here', 'This made my day 🥹',
+]
+
+const chatTime = (iso: string) => new Date(iso).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })
+
+function chatDay(iso: string) {
+  const day = new Date(iso).toDateString()
+  const yesterday = new Date()
+  yesterday.setDate(yesterday.getDate() - 1)
+  if (day === new Date().toDateString()) return 'Today'
+  if (day === yesterday.toDateString()) return 'Yesterday'
+  return new Date(iso).toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'short' })
+}
+
+function CircleChat({ hobby, data, members, online, onBack }: { hobby: string; data: Data; members: number; online: number; onBack: () => void }) {
+  const [messages, setMessages] = useState<CircleMessage[]>([])
+  const [replies, setReplies] = useState<ChatLine[]>([])
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState('')
+  const [draft, setDraft] = useState('')
+  const [sending, setSending] = useState(false)
+  const [typing, setTyping] = useState<string | null>(null)
+  const [hearts, setHearts] = useState<string[]>([])
+  const endRef = useRef<HTMLDivElement>(null)
+  const faces = circleDetails(hobby).faces
+
+  // Load the chat, then check for new messages every few seconds.
+  useEffect(() => {
+    let alive = true
+    const load = async () => {
+      const result = await listCircleMessagesAction(hobby)
+      if (!alive) return
+      setLoading(false)
+      if (result.ok) { setMessages(result.messages); setError('') } else setError(result.message || 'The chat could not load.')
+    }
+    void load()
+    const timer = window.setInterval(load, 4000)
+    return () => { alive = false; window.clearInterval(timer) }
+  }, [hobby])
+
+  const lines: ChatLine[] = [...sampleChat(hobby), ...messages, ...replies].sort((x, y) => x.createdAt.localeCompare(y.createdAt))
+  const count = lines.length
+  useEffect(() => { endRef.current?.scrollIntoView({ block: 'end', behavior: 'smooth' }) }, [count, typing])
+
+  const send = async (text = draft) => {
+    const body = text.trim()
+    if (!body || sending) return
+    setSending(true)
+    setDraft('')
+    const result = await sendCircleMessageAction(hobby, body)
+    setSending(false)
+    if (!result.ok || !result.sent) { setDraft(body); setError(result.message || 'Could not send.'); return }
+    setMessages(m => [...m.filter(x => x.id !== result.sent!.id), result.sent!])
+    // A circle member cheers you on (prototype: simulated, not saved).
+    const who = faces[Math.floor(Math.random() * faces.length)]
+    window.setTimeout(() => setTyping(who), 900)
+    window.setTimeout(() => {
+      setTyping(null)
+      setReplies(r => [...r, { id: `reply-${Date.now()}`, circle: hobby, user: who, initial: who[0], body: REPLIES[Math.floor(Math.random() * REPLIES.length)], createdAt: new Date().toISOString(), reply: true }])
+    }, 2800)
+  }
+  const toggleHeart = (id: string) => setHearts(h => (h.includes(id) ? h.filter(x => x !== id) : [...h, id]))
+
+  return <div className="chat-view">
+    <header className="chat-header">
+      <button className="chat-back" onClick={onBack} aria-label="Back to circle"><Icon name="back" size={20} /></button>
+      <span className="chat-group-avatar"><Icon name={hobbyIcon(hobby)} size={18} /></span>
+      <div><strong>{hobby} Circle</strong><small><i className="online-dot" />{online} online · {members.toLocaleString()} members</small></div>
+    </header>
+
+    <div className="chat-body">
+      <div className="chat-intro">
+        <span className="chat-intro-avatar"><Icon name={hobbyIcon(hobby)} size={28} /></span>
+        <strong>{hobby} Circle</strong>
+        <small>Group chat · Be kind, share wins, ask anything</small>
+      </div>
+      {lines.map((m, i) => {
+        const prev = lines[i - 1]
+        const next = lines[i + 1]
+        const mine = Boolean(m.mine)
+        const firstOfRun = !prev || prev.user !== m.user || Boolean(prev.mine) !== mine
+        const lastOfRun = !next || next.user !== m.user || Boolean(next.mine) !== mine
+        const hearted = hearts.includes(m.id)
+        const newDay = !prev || chatDay(prev.createdAt) !== chatDay(m.createdAt)
+        return <Fragment key={m.id}>{newDay && <p className="chat-day">{chatDay(m.createdAt)}</p>}<div className={`chat-row ${mine ? 'mine' : ''} ${firstOfRun || newDay ? 'first' : ''} ${lastOfRun ? 'last' : ''}`}>
+          {!mine && <span className="chat-avatar">{lastOfRun ? m.initial : ''}</span>}
+          <div className="chat-stack">
+            {!mine && firstOfRun && <small className="chat-name">{m.user}</small>}
+            <button type="button" className="chat-bubble" onDoubleClick={() => toggleHeart(m.id)} title="Double-tap to heart">
+              {m.body}
+              {hearted && <span className="chat-heart">❤️</span>}
+            </button>
+            {lastOfRun && <small className="chat-time">{chatTime(m.createdAt)}</small>}
+          </div>
+        </div></Fragment>
+      })}
+      {typing && <div className="chat-row first last"><span className="chat-avatar">{typing[0]}</span><div className="chat-stack"><small className="chat-name">{typing}</small><span className="chat-bubble typing"><i /><i /><i /></span></div></div>}
+      {loading && <p className="chat-status">Loading messages…</p>}
+      {error && <p className="chat-status error">{error}</p>}
+      <div ref={endRef} className="chat-end" />
+    </div>
+
+    <div className="chat-dock">
+      <div className="chat-quick">{['👋 Hi all!', '🔥', '💛', '👏 Nice!', 'Just finished a step!'].map(q => <button key={q} onClick={() => send(q)} disabled={sending}>{q}</button>)}</div>
+      <form className="chat-composer" onSubmit={e => { e.preventDefault(); void send() }}>
+        <span className="chat-me">{(data.name || 'Y')[0].toUpperCase()}</span>
+        <input value={draft} onChange={e => setDraft(e.target.value)} placeholder="Message…" maxLength={500} aria-label={`Message the ${hobby} Circle`} />
+        <button type="submit" disabled={!draft.trim() || sending} aria-label="Send">Send</button>
+      </form>
+    </div>
   </div>
 }
 

@@ -4,7 +4,7 @@ import crypto from 'crypto'
 import { getConnectionString, getDatabase } from '@netlify/database'
 import pg from 'pg'
 
-import type { CommunityPostView, ReviveData } from './revive-types'
+import type { CircleMessage, CommunityPostView, ReviveData } from './revive-types'
 
 /**
  * Postgres database for hosting Revive outside Figma Make (e.g. on Netlify).
@@ -86,6 +86,15 @@ async function db(): Promise<Runner> {
       likes integer not null default 0,
       created_at timestamptz not null default now()
     )`)
+    await run(`create table if not exists revive_messages (
+      id uuid primary key,
+      circle text not null,
+      owner_id uuid not null references revive_users(id) on delete cascade,
+      author text not null,
+      body text not null,
+      created_at timestamptz not null default now()
+    )`)
+    await run(`create index if not exists revive_messages_circle_idx on revive_messages (circle, created_at)`)
     await run(`create table if not exists revive_photos (
       id text primary key,
       owner_id uuid references revive_users(id) on delete cascade,
@@ -225,6 +234,36 @@ export async function createPost(userId: string, authorName: string, post: { cap
     `insert into revive_posts (id, owner_id, author, hobby, caption, tags, image) values ($1, $2, $3, $4, $5, $6::jsonb, $7)`,
     [crypto.randomUUID(), userId, authorName, post.hobby, post.caption, JSON.stringify(post.tags), post.image ?? null],
   )
+}
+
+const toMessage = (row: Row, viewerId?: string): CircleMessage => ({
+  id: String(row.id),
+  circle: String(row.circle),
+  user: String(row.author),
+  initial: String(row.author).slice(0, 1).toUpperCase() || 'R',
+  body: String(row.body),
+  createdAt: new Date(row.created_at).toISOString(),
+  mine: String(row.owner_id) === viewerId,
+})
+
+export async function listMessages(circle: string, viewerId?: string): Promise<CircleMessage[]> {
+  const run = await db()
+  const rows = await run(
+    `select * from (select id, circle, owner_id, author, body, created_at from revive_messages
+     where circle = $1 order by created_at desc limit 100) recent order by created_at asc`,
+    [circle],
+  )
+  return rows.map((row) => toMessage(row, viewerId))
+}
+
+export async function sendMessage(userId: string, authorName: string, circle: string, body: string): Promise<CircleMessage> {
+  const run = await db()
+  const [row] = await run(
+    `insert into revive_messages (id, circle, owner_id, author, body) values ($1, $2, $3, $4, $5)
+     returning id, circle, owner_id, author, body, created_at`,
+    [crypto.randomUUID(), circle, userId, authorName, body],
+  )
+  return toMessage(row, userId)
 }
 
 const PHOTO_ID = /^[0-9a-f-]{36}\.(jpg|png|webp)$/
