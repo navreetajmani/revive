@@ -2,6 +2,7 @@
 
 import { HOBBY_CATEGORIES, canonicalHobby, guideFor } from '@/lib/hobby-paths'
 import { DAYS, REMINDER_OPTIONS, normaliseTime } from '@/lib/revive-progress'
+import { DEMO_EMAIL, DEMO_NAME, DEMO_PASSWORD, isDemoLogin, meeraJourney } from '@/lib/demo-account'
 import { getStore, type AppUser, type ReviveStore } from '@/lib/revive-store'
 import {
   defaultReviveData,
@@ -326,11 +327,28 @@ export async function loginAction(email: string, password: string): Promise<Acti
 
   try {
     const store = await getStore()
+    if (isDemoLogin(cleanEmail, password)) return await demoLogin(store)
     const user = await store.login(cleanEmail, password)
     return { ok: true, data: await journeyFor(store, user) }
   } catch {
     return { ok: false, message: 'Email or password was not recognized.' }
   }
+}
+
+/** Logs in as Meera, the presentation persona: creates or repairs the account, then resets her journey. */
+async function demoLogin(store: ReviveStore): Promise<ActionResult> {
+  if (!(await store.hasAccount(DEMO_EMAIL))) await store.signUp(DEMO_EMAIL, DEMO_PASSWORD, DEMO_NAME)
+  let user: AppUser
+  try {
+    user = await store.login(DEMO_EMAIL, DEMO_PASSWORD)
+  } catch {
+    // Someone changed the demo password with the reset flow; put it back.
+    await store.resetPassword(DEMO_EMAIL, DEMO_PASSWORD)
+    user = await store.login(DEMO_EMAIL, DEMO_PASSWORD)
+  }
+  const data = sanitizeJourney(meeraJourney())
+  await store.saveJourney(user, data)
+  return { ok: true, data }
 }
 
 export async function requestPasswordResetAction(email: string): Promise<ActionResult> {
